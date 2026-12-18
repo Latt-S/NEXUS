@@ -1,0 +1,819 @@
+
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Industrial Assembly Viewer</title>
+
+<style>
+* { box-sizing:border-box; }
+
+body {
+    margin:0;
+    overflow:hidden;
+    background:#101820;
+    color:#e4edf3;
+    font-family:Arial,sans-serif;
+}
+
+#viewer {
+    position:absolute;
+    inset:0;
+}
+
+canvas { display:block; }
+
+.topbar {
+    position:absolute;
+    top:0;left:0;right:0;
+    height:65px;
+    padding:20px 25px;
+    background:linear-gradient(90deg,#101a22ee,#18242ddd);
+    border-bottom:1px solid #425563;
+    display:flex;
+    justify-content:space-between;
+    z-index:2;
+}
+
+.logo {
+    font-size:17px;
+    font-weight:bold;
+    letter-spacing:3px;
+    color:#73d8ff;
+}
+
+.status {
+    color:#80e5b5;
+    font-size:11px;
+    letter-spacing:2px;
+}
+
+.panel {
+    position:absolute;
+    top:90px;
+    right:20px;
+    width:310px;
+    max-height:calc(100vh - 115px);
+    overflow-y:auto;
+    padding:18px;
+    background:#14232deF;
+    border:1px solid #405866;
+    box-shadow:0 8px 35px #0008;
+    z-index:2;
+}
+
+.panel h3 {
+    margin:0 0 15px;
+    color:#75d9ff;
+    font-size:13px;
+    letter-spacing:2px;
+}
+
+.info {
+    border-top:1px solid #354a56;
+    margin-top:15px;
+    padding-top:12px;
+    font-size:12px;
+    line-height:1.8;
+    color:#a9bdc9;
+}
+
+#partName {
+    font-size:19px;
+    color:white;
+    margin:8px 0;
+}
+
+#partID {
+    color:#77d9ff;
+    font-size:11px;
+}
+
+button {
+    width:100%;
+    padding:12px;
+    margin-top:8px;
+    background:#233c49;
+    color:#dff6ff;
+    border:1px solid #52788b;
+    cursor:pointer;
+    letter-spacing:1px;
+}
+
+button:hover {
+    background:#356077;
+}
+
+.control-label {
+    display:block;
+    margin:14px 0 6px;
+    color:#9bb4c2;
+    font-size:11px;
+    letter-spacing:1px;
+}
+
+select, input[type="range"] {
+    width:100%;
+    accent-color:#26caff;
+}
+
+select {
+    padding:10px;
+    color:#dff6ff;
+    background:#182d39;
+    border:1px solid #52788b;
+}
+
+.button-grid {
+    display:grid;
+    grid-template-columns:repeat(3,1fr);
+    gap:6px;
+}
+.button-grid button {
+    padding:9px 4px;
+    font-size:11px;
+}
+
+.range-value {
+    float:right;
+    color:#73d8ff;
+}
+
+button.active {
+    background:#147e9d;
+    border-color:#69dcff;
+}
+
+.bottom {
+    position:absolute;
+    bottom:20px;
+    left:20px;
+    padding:12px 18px;
+    background:#14232deF;
+    border:1px solid #405866;
+    color:#9bb4c2;
+    font-size:11px;
+    line-height:2;
+}
+
+#hint {
+    color:#72d9ff;
+}
+
+</style>
+</head>
+
+<body>
+
+<div id="viewer"></div>
+
+<div class="topbar">
+    <div class="logo">NEXUS // ENGINEERING</div>
+    <div class="status">● SYSTEM ONLINE</div>
+</div>
+
+<div class="panel">
+
+    <h3>ASSEMBLY CONTROL</h3>
+
+    <button id="explode">EXPLODED VIEW</button>
+    <button id="assemble">ASSEMBLE PARTS</button>
+    <button id="rotate">AUTO ROTATION : ON</button>
+    <button id="reset">RESET CAMERA</button>
+    <button id="loadStep">LOAD STEP MODEL</button>
+    <input id="stepFile" type="file" accept=".step,.stp" style="display:none">
+
+    <label class="control-label" for="explodeDistance">EXPLODE DISTANCE <span class="range-value" id="explodeValue">1.0×</span></label>
+    <input id="explodeDistance" type="range" min="0.25" max="2.5" step="0.05" value="1">
+
+    <label class="control-label" for="axisAlign">ALIGN LONGEST AXIS</label>
+    <select id="axisAlign">
+        <option value="x">X AXIS</option>
+        <option value="y" selected>Y AXIS</option>
+        <option value="z">Z AXIS</option>
+    </select>
+    <label class="control-label">MANUAL ROTATION · 90°</label>
+    <div class="button-grid">
+        <button id="rotXp">X +90°</button><button id="rotYp">Y +90°</button><button id="rotZp">Z +90°</button>
+        <button id="rotXm">X −90°</button><button id="rotYm">Y −90°</button><button id="rotZm">Z −90°</button>
+    </div>
+    <button id="resetOrientation">RESET ORIENTATION</button>
+
+    <div class="info">
+        SELECTED COMPONENT
+
+        <div id="partName">No Selection</div>
+        <div id="partID">ID: ---</div>
+
+        <hr style="border-color:#354a56">
+
+        <div id="description">
+            Click any component in the 3D model
+            to inspect its information.
+        </div>
+
+        <br>
+        <div>TYPE: <span id="partType">---</span></div>
+        <div>STATUS: <span style="color:#76e8a9">OPERATIONAL</span></div>
+    </div>
+
+</div>
+
+<div class="bottom">
+    3D ASSEMBLY INSPECTOR<br>
+    DRAG : ROTATE CAMERA<br>
+    SCROLL : ZOOM<br>
+    CLICK : SELECT COMPONENT<br>
+    <span id="hint">● READY TO INSPECT</span>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+<script src="https://cdn.jsdelivr.net/npm/occt-import-js@0.0.23/dist/occt-import-js.js"></script>
+
+<script type="module">
+
+import * as THREE from "three";
+import { OrbitControls } from
+"three/addons/controls/OrbitControls.js";
+
+// ===========================
+// SCENE
+// ===========================
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x101820);
+
+scene.fog = new THREE.Fog(0x101820, 15, 35);
+
+const camera = new THREE.PerspectiveCamera(
+    45,
+    innerWidth/innerHeight,
+    0.1,
+    100
+);
+
+camera.position.set(7,6,9);
+
+const renderer = new THREE.WebGLRenderer({
+    antialias:true
+});
+
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.3;
+
+document.getElementById("viewer").appendChild(
+    renderer.domElement
+);
+
+// ===========================
+// LIGHTING
+// ===========================
+
+scene.add(new THREE.AmbientLight(0x9ebdce,1.5));
+
+const light = new THREE.DirectionalLight(0xffffff,3);
+light.position.set(5,10,7);
+light.castShadow = true;
+scene.add(light);
+
+const blueLight = new THREE.PointLight(
+    0x168cff,35,15
+);
+
+blueLight.position.set(-4,3,3);
+scene.add(blueLight);
+
+// ===========================
+// CONTROLS
+// ===========================
+
+const controls = new OrbitControls(
+    camera,renderer.domElement
+);
+
+controls.enableDamping = true;
+controls.dampingFactor = 0.05;
+controls.target.set(0,1,0);
+controls.minDistance = 3;
+controls.maxDistance = 20;
+
+// ===========================
+// CAD MODEL / STEP IMPORT
+// ===========================
+
+const assembly = new THREE.Group();
+scene.add(assembly);
+const orientationGroup = new THREE.Group();
+assembly.add(orientationGroup);
+let importedModelRoot = null;
+let originalOrientation = new THREE.Quaternion();
+let currentModelMaxDim = 1;
+
+const parts = [];
+let selected = null;
+let exploded = false;
+let autoRotate = true;
+let modelScale = 0.03; // STEP files are imported in millimeters.
+let occtPromise = null;
+
+const stepInput = document.getElementById("stepFile");
+const loadStepButton = document.getElementById("loadStep");
+const statusLabel = document.querySelector(".status");
+
+function setStatus(message, good = true) {
+    statusLabel.textContent = (good ? "● " : "● ") + message;
+    statusLabel.style.color = good ? "#80e5b5" : "#ffbd72";
+}
+
+function disposeObject(root) {
+    root.traverse(obj => {
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) {
+            const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
+            materials.forEach(material => material.dispose());
+        }
+    });
+}
+
+function makeStepGeometry(stepMesh) {
+    const geometry = new THREE.BufferGeometry();
+    const position = stepMesh.attributes?.position?.array || [];
+    const normal = stepMesh.attributes?.normal?.array || [];
+    const indices = stepMesh.index?.array || [];
+
+    if (!position.length || !indices.length) return null;
+
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+    if (normal.length === position.length) {
+        geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3));
+    } else {
+        geometry.computeVertexNormals();
+    }
+    geometry.setIndex(indices);
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+    return geometry;
+}
+
+function makeStepMaterial(stepMesh) {
+    const rgb = Array.isArray(stepMesh.color) ? stepMesh.color : [0.62, 0.69, 0.75];
+    return new THREE.MeshStandardMaterial({
+        color: new THREE.Color(
+            THREE.MathUtils.clamp(rgb[0], 0, 1),
+            THREE.MathUtils.clamp(rgb[1], 0, 1),
+            THREE.MathUtils.clamp(rgb[2], 0, 1)
+        ),
+        metalness: 0.42,
+        roughness: 0.48
+    });
+}
+
+function clearAssembly() {
+    if (selected) selectPart(null);
+    while (orientationGroup.children.length) {
+        const child = orientationGroup.children[0];
+        orientationGroup.remove(child);
+        disposeObject(child);
+    }
+    importedModelRoot = null;
+    orientationGroup.position.set(0, 0, 0);
+    orientationGroup.quaternion.identity();
+    parts.length = 0;
+    exploded = false;
+    document.getElementById("partName").textContent = "No Selection";
+    document.getElementById("partID").textContent = "ID: ---";
+    document.getElementById("partType").textContent = "---";
+    document.getElementById("description").textContent = "Click any component in the 3D model to inspect its information.";
+    document.getElementById("explode").classList.remove("active");
+    document.getElementById("assemble").classList.add("active");
+}
+
+function addStepPart(node, path, stepResult, modelRoot) {
+    const meshIndices = Array.isArray(node.meshes) ? node.meshes : [];
+    if (meshIndices.length === 0) return;
+
+    const partName = node.name || `Component ${parts.length + 1}`;
+    const part = new THREE.Group();
+    part.userData = {
+        name: partName,
+        id: `STEP-${String(parts.length + 1).padStart(3, "0")}`,
+        type: "CAD Component",
+        description: `Imported STEP component: ${path.concat(partName).join(" / ")}`,
+        target: new THREE.Vector3(),
+        explodeOffset: new THREE.Vector3()
+    };
+
+    for (const meshIndex of meshIndices) {
+        const sourceMesh = stepResult.meshes[meshIndex];
+        if (!sourceMesh) continue;
+        const geometry = makeStepGeometry(sourceMesh);
+        if (!geometry) continue;
+        const mesh = new THREE.Mesh(geometry, makeStepMaterial(sourceMesh));
+        mesh.name = sourceMesh.name || partName;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.userData.part = part;
+        part.add(mesh);
+    }
+
+    if (part.children.length) {
+        modelRoot.add(part);
+        parts.push(part);
+    }
+}
+
+function buildStepTree(node, path, stepResult, modelRoot) {
+    const currentPath = path.concat(node.name || "Unnamed Assembly");
+    addStepPart(node, path, stepResult, modelRoot);
+    for (const child of (node.children || [])) {
+        buildStepTree(child, currentPath, stepResult, modelRoot);
+    }
+}
+
+function fitCameraToModel(modelRoot) {
+    // Measure after applying the chosen orientation, then center X/Z and place the
+    // lowest point exactly on the ground plane (Y = 0).
+    assembly.rotation.set(0, 0, 0);
+    orientationGroup.position.set(0, 0, 0);
+    modelRoot.position.set(0, 0, 0);
+    scene.updateMatrixWorld(true);
+
+    let bounds = new THREE.Box3().setFromObject(modelRoot);
+    if (bounds.isEmpty()) return;
+    const size = bounds.getSize(new THREE.Vector3());
+    const center = bounds.getCenter(new THREE.Vector3());
+    currentModelMaxDim = Math.max(size.x, size.y, size.z, 0.001);
+
+    orientationGroup.position.x -= center.x;
+    orientationGroup.position.y -= bounds.min.y;
+    orientationGroup.position.z -= center.z;
+    scene.updateMatrixWorld(true);
+
+    bounds = new THREE.Box3().setFromObject(modelRoot);
+    const groundedSize = bounds.getSize(new THREE.Vector3());
+    const target = new THREE.Vector3(0, Math.max(groundedSize.y * 0.5, 0.01), 0);
+    const maxDim = Math.max(groundedSize.x, groundedSize.y, groundedSize.z, 0.1);
+
+    controls.target.copy(target);
+    camera.position.copy(target).add(new THREE.Vector3(maxDim * 1.65, maxDim * 1.2, maxDim * 1.8));
+    camera.near = Math.max(maxDim / 1000, 0.001);
+    camera.far = maxDim * 100;
+    camera.updateProjectionMatrix();
+    controls.minDistance = maxDim * 0.08;
+    controls.maxDistance = maxDim * 30;
+    controls.update();
+
+    // Cache each component's original direction once per orientation. This prevents
+    // the direction from drifting while the parts are already exploded.
+    parts.forEach(part => part.position.set(0, 0, 0));
+    scene.updateMatrixWorld(true);
+    const rootBounds = new THREE.Box3().setFromObject(modelRoot);
+    const localCenter = orientationGroup.worldToLocal(rootBounds.getCenter(new THREE.Vector3()));
+    parts.forEach((part, index) => {
+        const partBounds = new THREE.Box3().setFromObject(part);
+        const partCenter = orientationGroup.worldToLocal(partBounds.getCenter(new THREE.Vector3()));
+        const direction = partCenter.sub(localCenter);
+        if (direction.lengthSq() < 1e-8) {
+            const angle = index * 2.399963;
+            direction.set(Math.cos(angle), ((index % 3) - 1) * 0.7, Math.sin(angle));
+        }
+        part.userData.explodeDirection = direction.normalize();
+    });
+    updateExplodeOffsets();
+}
+
+function updateExplodeOffsets() {
+    if (!importedModelRoot || !parts.length) return;
+    const rootBounds = new THREE.Box3().setFromObject(importedModelRoot);
+    const worldMax = Math.max(...rootBounds.getSize(new THREE.Vector3()).toArray(), 0.001);
+    const multiplier = Number(document.getElementById("explodeDistance").value);
+    const scale = Math.max(importedModelRoot.scale.x, 0.000001);
+    const spread = (worldMax * 0.72 * multiplier) / scale;
+    parts.forEach(part => {
+        if (!part.userData.explodeDirection) return;
+        part.userData.explodeOffset.copy(part.userData.explodeDirection).multiplyScalar(spread);
+    });
+}
+
+function applyOrientationAndRefit() {
+    if (!importedModelRoot) return;
+    exploded = false;
+    parts.forEach(part => {
+        part.position.set(0, 0, 0);
+        part.userData.target.set(0, 0, 0);
+    });
+    fitCameraToModel(importedModelRoot);
+    document.getElementById("explode").classList.remove("active");
+    document.getElementById("assemble").classList.add("active");
+}
+
+function alignLongestAxis(axisName) {
+    if (!importedModelRoot) return;
+    // Always calculate from the source orientation, so switching X/Y/Z is repeatable.
+    orientationGroup.quaternion.identity();
+    const bounds = new THREE.Box3().setFromObject(importedModelRoot);
+    const size = bounds.getSize(new THREE.Vector3());
+    const dims = [size.x, size.y, size.z];
+    const longestIndex = dims.indexOf(Math.max(...dims));
+    const sourceAxis = [new THREE.Vector3(1,0,0), new THREE.Vector3(0,1,0), new THREE.Vector3(0,0,1)][longestIndex];
+    const targetAxis = axisName === "x" ? new THREE.Vector3(1,0,0) : axisName === "y" ? new THREE.Vector3(0,1,0) : new THREE.Vector3(0,0,1);
+    orientationGroup.quaternion.setFromUnitVectors(sourceAxis, targetAxis);
+    applyOrientationAndRefit();
+}
+
+function rotateModel(axis, degrees) {
+    if (!importedModelRoot) return;
+    const radians = THREE.MathUtils.degToRad(degrees);
+    const rotation = new THREE.Quaternion().setFromAxisAngle(axis, radians);
+    orientationGroup.quaternion.multiply(rotation).normalize();
+    applyOrientationAndRefit();
+}
+
+async function loadStepFile(file) {
+    if (!file) return;
+    const extensionOk = /\.(step|stp)$/i.test(file.name);
+    if (!extensionOk) {
+        setStatus("PLEASE SELECT A STEP FILE", false);
+        return;
+    }
+
+    loadStepButton.disabled = true;
+    setStatus("INITIALIZING CAD IMPORTER...");
+    document.getElementById("hint").textContent = "● READING STEP FILE...";
+
+    try {
+        if (!window.occtimportjs) {
+            throw new Error("STEP importer library could not be loaded. Check your internet connection.");
+        }
+        if (!occtPromise) {
+            const occtBase = "https://cdn.jsdelivr.net/npm/occt-import-js@0.0.23/dist/";
+            occtPromise = window.occtimportjs({
+                locateFile: (fileName) => occtBase + fileName
+            });
+        }
+        const occt = await occtPromise;
+        setStatus("PARSING STEP GEOMETRY...");
+
+        const fileBuffer = new Uint8Array(await file.arrayBuffer());
+        const result = occt.ReadStepFile(fileBuffer, {
+            linearUnit: "millimeter",
+            linearDeflectionType: "bounding_box_ratio",
+            linearDeflection: 0.0015,
+            angularDeflection: 0.5
+        });
+
+        if (!result || !result.success || !result.root || !result.meshes) {
+            throw new Error("OpenCascade could not parse this STEP file.");
+        }
+
+        clearAssembly();
+        const modelRoot = new THREE.Group();
+        modelRoot.name = "Imported STEP Assembly";
+        modelRoot.scale.setScalar(modelScale);
+        orientationGroup.add(modelRoot);
+        importedModelRoot = modelRoot;
+        originalOrientation.copy(orientationGroup.quaternion);
+
+        buildStepTree(result.root, [], result, modelRoot);
+        if (parts.length === 0) throw new Error("No renderable components were found in the STEP file.");
+
+        fitCameraToModel(modelRoot);
+        setStatus(`STEP LOADED // ${parts.length} COMPONENT GROUPS`);
+        document.getElementById("hint").textContent = `● READY // ${parts.length} COMPONENT GROUPS`;
+        document.getElementById("partName").textContent = "No Selection";
+        document.getElementById("partID").textContent = "ID: ---";
+        document.getElementById("partType").textContent = "---";
+        document.getElementById("description").textContent = "Click any imported CAD component to inspect it.";
+    } catch (error) {
+        console.error(error);
+        setStatus("STEP LOAD FAILED", false);
+        document.getElementById("hint").textContent = `● ERROR: ${error.message}`;
+    } finally {
+        loadStepButton.disabled = false;
+        stepInput.value = "";
+    }
+}
+
+loadStepButton.addEventListener("click", () => stepInput.click());
+stepInput.addEventListener("change", event => loadStepFile(event.target.files[0]));
+
+// Auto-load the STEP file when it is placed beside assembly.html on a local web server.
+(async function tryAutoLoadBundledStep() {
+    try {
+        const response = await fetch("./arduino%20mega%20%26%20shield%20assembly1.step");
+        if (!response.ok) throw new Error("No bundled STEP file");
+        const blob = await response.blob();
+        const bundledFile = new File([blob], "arduino mega & shield assembly1.step");
+        await loadStepFile(bundledFile);
+    } catch (_) {
+        document.getElementById("hint").textContent = "● LOAD STEP MODEL TO BEGIN";
+        setStatus("READY // LOAD A STEP FILE");
+    }
+})();
+
+function moveParts() {
+    updateExplodeOffsets();
+    parts.forEach(part => {
+        part.userData.target.copy(
+            exploded ? part.userData.explodeOffset : new THREE.Vector3(0, 0, 0)
+        );
+    });
+}
+
+// ===========================
+// SELECTION SYSTEM
+// ===========================
+
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+
+function selectPart(part) {
+    if (selected) {
+        selected.traverse(obj => {
+            if (obj.isMesh && obj.material && obj.material.emissive) {
+                obj.material.emissive.setHex(0x000000);
+            }
+        });
+    }
+
+    selected = part;
+    if (!part) return;
+
+    part.traverse(obj => {
+        if (obj.isMesh && obj.material && obj.material.emissive) {
+            obj.material.emissive.setHex(0x164d70);
+        }
+    });
+
+    const d = part.userData;
+    document.getElementById("partName").textContent = d.name;
+    document.getElementById("partID").textContent = "ID: " + d.id;
+    document.getElementById("partType").textContent = d.type;
+    document.getElementById("description").textContent = d.description;
+    document.getElementById("hint").textContent = "● SELECTED: " + d.id;
+}
+
+renderer.domElement.addEventListener("click", e => {
+    const rect = renderer.domElement.getBoundingClientRect();
+    mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(mouse, camera);
+    const hits = raycaster.intersectObjects(assembly.children, true);
+
+    if (hits.length) {
+        let object = hits[0].object;
+        while (object && !object.userData.part) object = object.parent;
+        if (object) selectPart(object.userData.part);
+    }
+});
+
+// ===========================
+// BUTTONS
+// ===========================
+
+document.getElementById("explode").onclick=()=>{
+
+    exploded = true;
+    moveParts();
+
+    document.getElementById("explode")
+        .classList.add("active");
+
+    document.getElementById("assemble")
+        .classList.remove("active");
+
+    document.getElementById("hint").textContent =
+        "● EXPLODED VIEW ENABLED";
+};
+
+document.getElementById("assemble").onclick=()=>{
+
+    exploded = false;
+    moveParts();
+
+    document.getElementById("assemble")
+        .classList.add("active");
+
+    document.getElementById("explode")
+        .classList.remove("active");
+
+    document.getElementById("hint").textContent =
+        "● ASSEMBLY RESTORED";
+};
+
+document.getElementById("explodeDistance").addEventListener("input", event => {
+    document.getElementById("explodeValue").textContent = Number(event.target.value).toFixed(2) + "×";
+    updateExplodeOffsets();
+    if (exploded) moveParts();
+});
+
+document.getElementById("axisAlign").addEventListener("change", event => alignLongestAxis(event.target.value));
+document.getElementById("rotXp").onclick = () => rotateModel(new THREE.Vector3(1,0,0), 90);
+document.getElementById("rotYp").onclick = () => rotateModel(new THREE.Vector3(0,1,0), 90);
+document.getElementById("rotZp").onclick = () => rotateModel(new THREE.Vector3(0,0,1), 90);
+document.getElementById("rotXm").onclick = () => rotateModel(new THREE.Vector3(1,0,0), -90);
+document.getElementById("rotYm").onclick = () => rotateModel(new THREE.Vector3(0,1,0), -90);
+document.getElementById("rotZm").onclick = () => rotateModel(new THREE.Vector3(0,0,1), -90);
+document.getElementById("resetOrientation").onclick = () => {
+    if (!importedModelRoot) return;
+    orientationGroup.quaternion.copy(originalOrientation);
+    applyOrientationAndRefit();
+};
+
+document.getElementById("rotate").onclick=()=>{
+
+    autoRotate = !autoRotate;
+
+    document.getElementById("rotate").textContent =
+        "AUTO ROTATION : "+(autoRotate?"ON":"OFF");
+};
+
+document.getElementById("reset").onclick=()=>{
+
+    if (importedModelRoot) fitCameraToModel(importedModelRoot);
+
+};
+
+// ===========================
+// GROUND & GRID
+// ===========================
+
+const grid = new THREE.GridHelper(
+    30,30,0x31546a,0x233744
+);
+
+grid.position.y = 0.02;
+scene.add(grid);
+
+const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(100,100),
+    new THREE.MeshStandardMaterial({
+        color:0x111a21,
+        roughness:0.9
+    })
+);
+
+floor.rotation.x=-Math.PI/2;
+floor.position.y=-0.01;
+floor.receiveShadow=true;
+scene.add(floor);
+
+// ===========================
+// ANIMATION
+// ===========================
+
+function animate(){
+
+    requestAnimationFrame(animate);
+
+    parts.forEach(part=>{
+
+        if(part.userData.target){
+
+            part.position.lerp(
+                part.userData.target,0.08
+            );
+
+        }
+
+    });
+
+    if(autoRotate && !controls.state){
+        assembly.rotation.y += 0.003;
+    }
+
+    controls.update();
+    renderer.render(scene,camera);
+
+}
+
+animate();
+
+// ===========================
+// RESIZE
+// ===========================
+
+window.addEventListener("resize",()=>{
+
+    camera.aspect=innerWidth/innerHeight;
+    camera.updateProjectionMatrix();
+
+    renderer.setSize(innerWidth,innerHeight);
+
+});
+
+</script>
+</body>
+</html>
